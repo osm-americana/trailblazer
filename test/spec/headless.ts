@@ -63,8 +63,8 @@ describe("headless", function () {
       const renderer = new ShieldRenderer(shields as any, {
         routeParser,
         graphicsFactory: new HeadlessGraphicsFactory(),
+        spriteRepository: repo,
       });
-      renderer.attachToRepository(repo);
 
       const imageId = "shield\nUS:I\n95\n\n";
       renderer.getMissingStyleImageResolver()(imageId);

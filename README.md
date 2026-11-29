@@ -95,15 +95,11 @@ style.layers.push(getShieldLayer("openmaptiles"));
 layout["text-field"] = getShieldExpression("openmaptiles");
 
 // Once the map exists:
-const renderer = createShieldRenderer(
-  "https://americanamap.org/shields.json",
-  "openmaptiles",
-  {
-    // Skip recreational route networks (nwn, lwn, rcn, and so on).
-    filterNetworks: /^[lrni][chimpw]n$/,
-  }
-);
-renderer.attachToMap(map);
+createShieldRenderer("https://americanamap.org/shields.json", "openmaptiles", {
+  // Skip recreational route networks (nwn, lwn, rcn, and so on).
+  filterNetworks: /^[lrni][chimpw]n$/,
+  map,
+});
 ```
 
 ### Another tile schema
@@ -200,24 +196,24 @@ Rendering shields requires the following compoments:
 
 5. **Create shield definitions and artwork**. The shield definition is expressed as a JSON file along with a set of sprites containing any raster artwork used for the shields. It can be generated as an object or hosted as a JSON file accessible by URL. See the next section for how to create this definition. [A premade shield definition file](https://americanamap.org/shields.json) is available for maps that have a color scheme and visual style similar to OSM Americana.
 
-6. **Hook up the shield generator to a maplibre-gl-js map**. `addShieldLayer` and `createShieldRenderer` do this for a schema object. To wire it yourself, pass either the URL of the JSON shield definition or an object built in code. Filters and other setup go in a single options object; attach to a map once (a second attach throws).
+6. **Hook up the shield generator to a maplibre-gl-js map**. `addShieldLayer` and `createShieldRenderer` do this for a schema object. To wire it yourself, pass either the URL of the JSON shield definition or an object built in code. Filters, the map, and the other inputs go in one options object. Pass either `map` or `spriteRepository`, not both.
 
    ```typescript
-   const fromUrl = new URLShieldRenderer("shields.json", {
+   new URLShieldRenderer("shields.json", {
      routeParser,
-     filterImageID: shieldPredicate,
-     filterNetwork: networkPredicate,
+     imageFilter: shieldPredicate,
+     networkFilter: networkPredicate,
+     map,
    });
-   fromUrl.attachToMap(map);
    ```
 
    ```typescript
-   const fromObject = new ShieldRenderer(shields, {
+   new ShieldRenderer(shields, {
      routeParser,
-     filterImageID: shieldPredicate,
-     filterNetwork: networkPredicate,
+     imageFilter: shieldPredicate,
+     networkFilter: networkPredicate,
+     map,
    });
-   fromObject.attachToMap(map);
    ```
 
 ## Shield definition

@@ -11,6 +11,7 @@ import type {
   RouteParser,
   ShieldDefinitions,
   ShieldSpecification,
+  SpriteRepository,
   StringPredicate,
 } from "./types";
 import {
@@ -245,6 +246,17 @@ export interface CreateShieldRendererOptions {
   debugOptions?: DebugOptions;
   /** Drawing surface factory. Defaults to a DOM canvas factory. */
   graphicsFactory?: GraphicsFactory;
+  /**
+   * Map whose missing images this renderer draws.
+   * Installs the resolver immediately. Mutually exclusive with
+   * {@link CreateShieldRendererOptions.spriteRepository}.
+   */
+  map?: MapLibre;
+  /**
+   * Sprite store for headless drawing and tests.
+   * Mutually exclusive with {@link CreateShieldRendererOptions.map}.
+   */
+  spriteRepository?: SpriteRepository;
   /** Fires when network definitions are available. */
   onShieldDefLoad?: (shields: ShieldDefinitions) => void;
 }
@@ -256,7 +268,7 @@ export interface CreateShieldRendererOptions {
  */
 export interface AddShieldLayerOptions
   extends ShieldLayerOverrides,
-    CreateShieldRendererOptions {
+    Omit<CreateShieldRendererOptions, "map" | "spriteRepository"> {
   /**
    * Tile schema id or object. Pass `"openmaptiles"` for OpenMapTiles, or a
    * custom {@link ShieldSchema} when the tileset differs.
@@ -408,17 +420,16 @@ export function isSchemaShieldId(
 /**
  * Renderer whose parser and image-id filter match `schema`.
  *
- * Call {@link AbstractShieldRenderer.attachToMap} once to install it.
- * Use this when the style document already contains the shield layer.
- * {@link addShieldLayer} is the one-call version for a map whose style does
- * not have that layer yet.
+ * Pass `map` to install the missing-image resolver. Use this when the style
+ * document already contains the shield layer. {@link addShieldLayer} is the
+ * one-call version for a map whose style does not have that layer yet.
  *
  * @example
  * ```ts
- * const renderer = createShieldRenderer("shields.json", "openmaptiles", {
+ * createShieldRenderer("shields.json", "openmaptiles", {
  *   filterNetworks: /^[lrni][chimpw]n$/,
+ *   map,
  * });
- * renderer.attachToMap(map);
  * ```
  */
 export function createShieldRenderer(
@@ -431,16 +442,18 @@ export function createShieldRenderer(
   const extraImageFilter = options.filterImageID;
   const rendererOptions: ShieldRendererOptions = {
     routeParser: parser,
-    filterImageID: (imageId) =>
+    imageFilter: (imageId) =>
       isSchemaShieldId(resolved, imageId) &&
       (!extraImageFilter || extraImageFilter(imageId)),
     debugOptions: options.debugOptions,
     graphicsFactory: options.graphicsFactory,
+    map: options.map,
+    spriteRepository: options.spriteRepository,
     onShieldDefLoad: options.onShieldDefLoad,
   };
   if (options.filterNetworks) {
     const filter = options.filterNetworks;
-    rendererOptions.filterNetwork = (network) => !filter.test(network);
+    rendererOptions.networkFilter = (network) => !filter.test(network);
   }
   return isShieldSpecification(shields)
     ? new ShieldRenderer(shields, rendererOptions)
@@ -472,8 +485,10 @@ export function addShieldLayer(
   options: AddShieldLayerOptions
 ): AbstractShieldRenderer {
   const schema = resolveSchema(options.schema);
-  const renderer = createShieldRenderer(options.shields, schema, options);
-  renderer.attachToMap(map);
+  const renderer = createShieldRenderer(options.shields, schema, {
+    ...options,
+    map,
+  });
   map.addLayer(getShieldLayer(schema, options), options.beforeId);
   return renderer;
 }

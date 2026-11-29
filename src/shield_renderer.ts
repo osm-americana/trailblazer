@@ -83,22 +83,32 @@ class MaplibreGLSpriteRepository implements SpriteRepository {
 /**
  * Construction-time configuration for a shield renderer.
  *
- * Pass filters, graphics, and callbacks here instead of chaining setters.
- * Attach the renderer to a map or repository once with
- * {@link AbstractShieldRenderer.attachToMap} or
- * {@link AbstractShieldRenderer.attachToRepository}.
+ * Filters, the map, and the sprite repository are inputs to the constructor.
+ * The renderer applies them once, in order. Pass either `map` or
+ * `spriteRepository`, not both.
  */
 export interface ShieldRendererOptions {
   /** Parses missing-image ids into network/ref/name. */
   routeParser: RouteParser;
   /** Which unhandled image ids this renderer claims. Defaults to all. */
-  filterImageID?: StringPredicate;
+  imageFilter?: StringPredicate;
   /** Which route networks to draw. Defaults to all. */
-  filterNetwork?: StringPredicate;
+  networkFilter?: StringPredicate;
   /** Debugging overrides applied before the first render. */
   debugOptions?: DebugOptions;
   /** Drawing surface factory. Defaults to a DOM canvas factory. */
   graphicsFactory?: GraphicsFactory;
+  /**
+   * MapLibre map whose missing images this renderer draws.
+   * Installs the missing-image resolver and the map's sprite repository.
+   * Mutually exclusive with {@link ShieldRendererOptions.spriteRepository}.
+   */
+  map?: MapLibre;
+  /**
+   * Sprite store for headless drawing and tests.
+   * Mutually exclusive with {@link ShieldRendererOptions.map}.
+   */
+  spriteRepository?: SpriteRepository;
   /** Fires when network definitions are available (immediately or after fetch). */
   onShieldDefLoad?: (shields: ShieldDefinitions) => void;
 }
@@ -110,7 +120,6 @@ export class AbstractShieldRenderer {
   private _routeParser: RouteParser;
   private _fontSpec: string;
   private _map: MapLibre;
-  private _attached = false;
   private _fontsLoaded: boolean = false;
   /** Cache images that are loaded before fonts so they can be re-rendered later */
   private _preFontImageCache: Map<string, RouteDefinition> = new Map();
@@ -125,17 +134,36 @@ export class AbstractShieldRenderer {
     this._renderContext = new ShieldRenderingContext();
     this._renderContext.gfxFactory =
       options.graphicsFactory ?? new DOMGraphicsFactory();
-    if (options.filterImageID) {
-      this._shieldPredicate = options.filterImageID;
+    if (options.imageFilter) {
+      this._shieldPredicate = options.imageFilter;
     }
-    if (options.filterNetwork) {
-      this._networkPredicate = options.filterNetwork;
+    if (options.networkFilter) {
+      this._networkPredicate = options.networkFilter;
     }
     if (options.debugOptions) {
       this._renderContext.debugOptions = options.debugOptions;
     }
     if (options.onShieldDefLoad) {
       this._shieldDefCallbacks.push(options.onShieldDefLoad);
+    }
+    if (options.map && options.spriteRepository) {
+      throw new Error(
+        "Shield renderer accepts either map or spriteRepository, not both"
+      );
+    }
+    if (options.spriteRepository) {
+      this._renderContext.spriteRepo = options.spriteRepository;
+    }
+    if (options.map) {
+      this._map = options.map;
+      this._renderContext.spriteRepo = new MaplibreGLSpriteRepository(
+        options.map
+      );
+      // MapLibre GL JS v6+ resolves missing images via this callback; the
+      // styleimagemissing event is observation-only and cannot satisfy requests.
+      options.map.setMissingStyleImageResolver(
+        this.getMissingStyleImageResolver()
+      );
     }
   }
 
@@ -198,30 +226,6 @@ export class AbstractShieldRenderer {
     return this._renderContext.shieldDef;
   }
 
-  /**
-   * Attach this renderer to a MapLibre map.
-   *
-   * May be called only once. A second call throws: the renderer stores a
-   * backpointer to the map and its sprite repository, and swapping maps would
-   * leave those mismatched.
-   */
-  public attachToMap(map: MapLibre): void {
-    if (this._attached) {
-      throw new Error(
-        "Shield renderer is already attached; create a new renderer for another map or repository"
-      );
-    }
-    this._attached = true;
-    this._map = map;
-    if (this._fontSpec) {
-      this.reloadShieldsOnFontLoad();
-    }
-    this._renderContext.spriteRepo = new MaplibreGLSpriteRepository(map);
-    // MapLibre GL JS v6+ resolves missing images via this callback; the
-    // styleimagemissing event is observation-only and cannot satisfy requests.
-    map.setMissingStyleImageResolver(this.getMissingStyleImageResolver());
-  }
-
   private reloadShieldsOnFontLoad(): void {
     if (!this._fontsLoaded && !document.fonts.check(this._fontSpec)) {
       document.fonts.load(this._fontSpec).then(() => this.onFontsLoaded());
@@ -231,28 +235,11 @@ export class AbstractShieldRenderer {
   }
 
   /**
-   * Attach this renderer to a sprite repository (for headless or tests).
-   *
-   * May be called only once, and not after {@link attachToMap}.
-   */
-  public attachToRepository(repo: SpriteRepository): void {
-    if (this._attached) {
-      throw new Error(
-        "Shield renderer is already attached; create a new renderer for another map or repository"
-      );
-    }
-    this._attached = true;
-    this._renderContext.spriteRepo = repo;
-  }
-
-  /**
    * Get the callback for MapLibre's missing-style-image resolver.
    *
-   * Pass this to `map.setMissingStyleImageResolver()`, or use
-   * {@link AbstractShieldRenderer.attachToMap} which installs it
-   * automatically. Image IDs that fail the configured `filterImageID` are left
-   * unresolved so other resolvers can handle them when composed by the
-   * application.
+   * Passing `map` to the constructor installs this automatically. Image IDs
+   * that fail the configured `imageFilter` are left unresolved so other
+   * resolvers can handle them when composed by the application.
    *
    * @see https://maplibre.org/maplibre-gl-js/docs/API/type-aliases/MissingStyleImageResolver/
    */
@@ -311,10 +298,10 @@ export class AbstractShieldRenderer {
  *
  * const shieldRenderer = new ShieldRenderer(shields, {
  *   routeParser,
- *   filterImageID: shieldPredicate,
- *   filterNetwork: networkPredicate,
+ *   imageFilter: shieldPredicate,
+ *   networkFilter: networkPredicate,
+ *   map,
  * });
- * shieldRenderer.attachToMap(map);
  */
 export class ShieldRenderer extends AbstractShieldRenderer {
   constructor(shieldSpec: ShieldSpecification, options: ShieldRendererOptions) {
@@ -330,10 +317,10 @@ export class ShieldRenderer extends AbstractShieldRenderer {
  *
  * const shieldRenderer = new URLShieldRenderer("shields.json", {
  *   routeParser,
- *   filterImageID: shieldPredicate,
- *   filterNetwork: networkPredicate,
+ *   imageFilter: shieldPredicate,
+ *   networkFilter: networkPredicate,
+ *   map,
  * });
- * shieldRenderer.attachToMap(map);
  **/
 export class URLShieldRenderer extends AbstractShieldRenderer {
   constructor(

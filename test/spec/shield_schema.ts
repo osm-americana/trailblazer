@@ -532,8 +532,8 @@ describe("shield schema", function () {
       const repo = new InMemorySpriteRepository();
       const renderer = createShieldRenderer(interstateSpec, "openmaptiles", {
         graphicsFactory: new HeadlessGraphicsFactory(),
+        spriteRepository: repo,
       });
-      renderer.attachToRepository(repo);
       const resolver = renderer.getMissingStyleImageResolver();
       const imageId = "shield\nUS:I\n95\n\n";
 
@@ -551,23 +551,55 @@ describe("shield schema", function () {
       const renderer = createShieldRenderer(interstateSpec, "openmaptiles", {
         filterNetworks: /^US:I$/,
         graphicsFactory: new HeadlessGraphicsFactory(),
+        spriteRepository: repo,
       });
-      renderer.attachToRepository(repo);
       renderer.getMissingStyleImageResolver()(imageId);
 
       expect(repo.getSprite(imageId).width).to.equal(1);
       expect(repo.getSprite(imageId).height).to.equal(1);
     });
 
-    it("rejects a second attach", function () {
-      const repo = new InMemorySpriteRepository();
-      const renderer = createShieldRenderer(interstateSpec, "openmaptiles", {
-        graphicsFactory: new HeadlessGraphicsFactory(),
-      });
-      renderer.attachToRepository(repo);
-      expect(() => renderer.attachToRepository(repo)).to.throw(
-        /already attached/
-      );
+    it("rejects map and spriteRepository together", function () {
+      expect(() =>
+        createShieldRenderer(interstateSpec, "openmaptiles", {
+          map: {} as MapLibre,
+          spriteRepository: new InMemorySpriteRepository(),
+        })
+      ).to.throw(/map or spriteRepository/);
+    });
+
+    it("installs the missing-image resolver from the map option", function () {
+      const previous = globalThis.document;
+      (globalThis as { document?: unknown }).document = {
+        fonts: {
+          check: () => true,
+          load: () => Promise.resolve([]),
+        },
+      };
+      try {
+        let resolver: ((imageId: string) => void) | undefined;
+        const map = {
+          setMissingStyleImageResolver(fn: (imageId: string) => void) {
+            resolver = fn;
+          },
+          listImages: () => [],
+          addImage() {},
+          removeImage() {},
+          redraw() {},
+          style: { getImage() {} },
+        } as unknown as MapLibre;
+        createShieldRenderer(interstateSpec, "openmaptiles", {
+          graphicsFactory: new HeadlessGraphicsFactory(),
+          map,
+        });
+        expect(resolver).to.be.a("function");
+      } finally {
+        if (previous === undefined) {
+          delete (globalThis as { document?: unknown }).document;
+        } else {
+          globalThis.document = previous;
+        }
+      }
     });
   });
 
