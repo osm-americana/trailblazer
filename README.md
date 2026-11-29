@@ -95,11 +95,15 @@ style.layers.push(getShieldLayer("openmaptiles"));
 layout["text-field"] = getShieldExpression("openmaptiles");
 
 // Once the map exists:
-createShieldRenderer("https://americanamap.org/shields.json", "openmaptiles", {
-  // Skip recreational route networks (nwn, lwn, rcn, and so on).
-  filterNetworks: /^[lrni][chimpw]n$/,
+createShieldRenderer(
   map,
-});
+  "https://americanamap.org/shields.json",
+  "openmaptiles",
+  {
+    // Skip recreational route networks (nwn, lwn, rcn, and so on).
+    filterNetworks: /^[lrni][chimpw]n$/,
+  }
+);
 ```
 
 ### Another tile schema
@@ -196,7 +200,7 @@ Rendering shields requires the following compoments:
 
 5. **Create shield definitions and artwork**. The shield definition is expressed as a JSON file along with a set of sprites containing any raster artwork used for the shields. It can be generated as an object or hosted as a JSON file accessible by URL. See the next section for how to create this definition. [A premade shield definition file](https://americanamap.org/shields.json) is available for maps that have a color scheme and visual style similar to OSM Americana.
 
-6. **Hook up the shield generator to a maplibre-gl-js map**. `addShieldLayer` and `createShieldRenderer` do this for a schema object. To wire it yourself, pass either the URL of the JSON shield definition or an object built in code. Filters, the map, and the other inputs go in one options object. Pass either `map` or `spriteRepository`, not both.
+6. **Hook up the shield generator to a maplibre-gl-js map**. `addShieldLayer` and `createShieldRenderer` take the map as the first argument. To wire a renderer yourself, pass either the URL of the JSON shield definition or an object built in code. Filters and the other inputs go in one options object with either `map` or `spriteRepository`, not both.
 
    ```typescript
    new URLShieldRenderer("shields.json", {
