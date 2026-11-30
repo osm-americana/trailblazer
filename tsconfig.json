@@ -3,11 +3,14 @@
     "target": "ES2019",
     "module": "ES2020",
     "moduleResolution": "node",
+    "ignoreDeprecations": "6.0",
+    "strict": false,
+    "types": ["node", "geojson"],
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true
   },
-  "exclude": ["node_modules", "**/*.json"],
-  "include": ["src/**/*.ts", "scripts/**.ts", "src/shield.js", "src/shield.js"]
+  "exclude": ["node_modules", "**/*.json", "scripts"],
+  "include": ["src/**/*.ts", "src/shield.js"]
 }
