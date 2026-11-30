@@ -4,7 +4,6 @@ import { expect } from "chai";
 import type { Map as MapLibre } from "maplibre-gl";
 import { HeadlessGraphicsFactory } from "../../src/headless_graphics";
 import {
-  InMemorySpriteRepository,
   OPENMAPTILES,
   addShieldLayer,
   createShieldRenderer,
@@ -528,34 +527,91 @@ describe("shield schema", function () {
   });
 
   describe("createShieldRenderer", function () {
+    let restoreDocument: () => void;
+
+    beforeEach(function () {
+      const previous = globalThis.document;
+      (globalThis as { document?: unknown }).document = {
+        fonts: {
+          check: () => true,
+          load: () => Promise.resolve([]),
+        },
+      };
+      restoreDocument = () => {
+        if (previous === undefined) {
+          delete (globalThis as { document?: unknown }).document;
+        } else {
+          globalThis.document = previous;
+        }
+      };
+    });
+
+    afterEach(function () {
+      restoreDocument();
+    });
+
+    function fakeMap() {
+      const calls: {
+        resolver?: (imageId: string) => void;
+        images: Map<string, { width: number; height: number }>;
+      } = { images: new Map() };
+      const map = {
+        setMissingStyleImageResolver(resolver: (imageId: string) => void) {
+          calls.resolver = resolver;
+        },
+        redraw() {},
+        listImages() {
+          return [...calls.images.keys()];
+        },
+        addImage(id: string, image: { width: number; height: number }) {
+          calls.images.set(id, image);
+        },
+        removeImage(id: string) {
+          calls.images.delete(id);
+        },
+        style: {
+          getImage() {
+            return undefined;
+          },
+        },
+      };
+      return { map: map as unknown as MapLibre, calls };
+    }
+
     it("draws an OpenMapTiles id and ignores other missing images", function () {
-      const repo = new InMemorySpriteRepository();
-      const renderer = createShieldRenderer(interstateSpec, "openmaptiles")
-        .graphicsFactory(new HeadlessGraphicsFactory())
-        .renderOnRepository(repo);
-      const resolver = renderer.getMissingStyleImageResolver();
+      const { map, calls } = fakeMap();
+      createShieldRenderer(map, interstateSpec, "openmaptiles", {
+        graphicsFactory: new HeadlessGraphicsFactory(),
+      });
       const imageId = "shield\nUS:I\n95\n\n";
 
-      resolver("park-icon");
-      expect(repo.hasSprite("park-icon")).to.equal(false);
+      calls.resolver("park-icon");
+      expect(calls.images.has("park-icon")).to.equal(false);
 
-      resolver(imageId);
-      expect(repo.hasSprite(imageId)).to.equal(true);
-      expect(repo.getSprite(imageId).width).to.be.greaterThan(1);
+      calls.resolver(imageId);
+      expect(calls.images.has(imageId)).to.equal(true);
+      expect(calls.images.get(imageId).width).to.be.greaterThan(1);
     });
 
     it("stores an empty sprite when the network filter declines the route", function () {
-      const repo = new InMemorySpriteRepository();
+      const { map, calls } = fakeMap();
       const imageId = "shield\nUS:I\n95\n\n";
-      createShieldRenderer(interstateSpec, "openmaptiles", {
+      createShieldRenderer(map, interstateSpec, "openmaptiles", {
         filterNetworks: /^US:I$/,
-      })
-        .graphicsFactory(new HeadlessGraphicsFactory())
-        .renderOnRepository(repo)
-        .getMissingStyleImageResolver()(imageId);
+        graphicsFactory: new HeadlessGraphicsFactory(),
+      });
+      calls.resolver(imageId);
 
-      expect(repo.getSprite(imageId).width).to.equal(1);
-      expect(repo.getSprite(imageId).height).to.equal(1);
+      expect(calls.images.get(imageId).width).to.equal(1);
+      expect(calls.images.get(imageId).height).to.equal(1);
+    });
+
+    it("installs the missing-image resolver on the map", function () {
+      const { map, calls } = fakeMap();
+      createShieldRenderer(map, interstateSpec, "openmaptiles", {
+        graphicsFactory: new HeadlessGraphicsFactory(),
+      });
+      expect(calls.resolver).to.be.a("function");
     });
   });
 
