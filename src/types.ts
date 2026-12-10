@@ -80,7 +80,7 @@ export interface ShieldDefinitionBase {
  *     };
  */
 export type ShieldDefinition = Exclusive<
-  { spriteBlank: string[] },
+  { spriteBlank: string | string[] },
   { shapeBlank: ShapeDefinition }
 > &
   ShieldDefinitionBase;

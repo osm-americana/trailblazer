@@ -7,7 +7,7 @@ import { mkdir, writeFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createCanvas } from "canvas";
+import { createCanvas, type ImageData } from "canvas";
 
 import {
   ShieldRenderer,
